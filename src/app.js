@@ -32,8 +32,15 @@ function hash(code, salt) {
   return crypto.createHash('sha256').update(salt + ':' + code).digest('hex');
 }
 
-function createApp() {
-  const db = dbmod.open();
+/** Express 4 does not catch a rejected promise: hand the error to the error page. */
+function wrap(handler) {
+  return function wrapped(req, res, next) {
+    Promise.resolve(handler(req, res, next)).catch(next);
+  };
+}
+
+async function createApp() {
+  const db = await dbmod.open();
   const app = express();
   app.disable('x-powered-by');
   app.set('view engine', 'ejs');
@@ -57,9 +64,9 @@ function createApp() {
   app.locals.title = 'المحقق هان';
   app.locals.english = 'Detective Han';
 
-  function context(req) {
-    const cfg = config.load(db);
-    const solved = game.solvedIds(db, req.playerId);
+  async function context(req) {
+    const cfg = await config.load(db);
+    const solved = await game.solvedIds(db, req.playerId);
     return { cfg, solved, stages: engine.stagesFor(solved, cfg.stages, cfg.rules) };
   }
 
@@ -68,18 +75,18 @@ function createApp() {
     return MESSAGES[key] ? { text: MESSAGES[key], bad: ['out_of_actions', 'time_up', 'not_ready', 'no_suspect', 'no_object', 'tool_used', 'wrong'].includes(key) } : null;
   }
 
-  function casePage(req, res, caseId, extra) {
-    const { cfg, solved, stages } = context(req);
+  async function casePage(req, res, caseId, extra) {
+    const { cfg, solved, stages } = await context(req);
     const stage = stages.find((entry) => entry.id === caseId);
     if (!stage) return res.redirect('/');
     if (!stage.unlocked) return res.redirect('/?msg=locked');
     const item = engine.caseById(caseId, cfg.stages);
-    let run = game.activeRun(db, req.playerId, caseId);
+    let run = await game.activeRun(db, req.playerId, caseId);
     if (!run) {
       // A finished case keeps its ending on screen; only an unfinished one starts over.
-      const last = game.lastRun(db, req.playerId, caseId);
+      const last = await game.lastRun(db, req.playerId, caseId);
       if (last && last.state && last.state.result) run = last;
-      else run = game.startRun(db, req.playerId, caseId, cfg.stages, cfg.rules);
+      else run = await game.startRun(db, req.playerId, caseId, cfg.stages, cfg.rules);
     }
     const state = run.state;
     const room = engine.roomOf(state, cfg.stages);
@@ -107,107 +114,82 @@ function createApp() {
     });
   }
 
-  app.get('/', (req, res) => {
-    const { cfg, stages } = context(req);
+  app.get('/', wrap(async (req, res) => {
+    const { cfg, stages } = await context(req);
     res.render('home', {
       stages,
       hero: (cfg.stages[0] && (cfg.stages[0].poster || cfg.stages[0].hero)) || '/img/hero.png',
       custom: cfg.custom,
       message: message(req),
     });
-  });
+  }));
 
-  app.get('/case/:caseId', (req, res) => casePage(req, res, String(req.params.caseId)));
+  app.get('/case/:caseId', wrap((req, res) => casePage(req, res, String(req.params.caseId))));
 
-  function withRun(req, res, next) {
-    try {
-      const { cfg } = context(req);
-      const caseId = String(req.params.caseId || req.body.case || '');
-      const item = engine.caseById(caseId, cfg.stages);
-      const run = game.activeRun(db, req.playerId, item.id);
-      if (!run) return res.redirect('/case/' + item.id);
-      req.hand = { cfg, item, run };
-      return next();
-    } catch (err) {
-      return next(err);
+  /** The open run behind a case action, or null once the redirect is sent. */
+  async function withRun(req, res) {
+    const { cfg } = await context(req);
+    const caseId = String(req.params.caseId || req.body.case || '');
+    const item = engine.caseById(caseId, cfg.stages);
+    const run = await game.activeRun(db, req.playerId, item.id);
+    if (!run) {
+      res.redirect('/case/' + item.id);
+      return null;
     }
+    return { cfg, item, run };
   }
 
-  app.post('/case/:caseId/move', withRun, (req, res, next) => {
-    try {
-      const { cfg, item, run } = req.hand;
-      const result = engine.move(run.state, String(req.body.room || ''), cfg.stages, cfg.rules);
-      if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason);
-      game.save(db, run, result.state);
-      return res.redirect('/case/' + item.id + '#room');
-    } catch (err) {
-      return next(err);
-    }
+  const runStep = (fn) => wrap(async (req, res) => {
+    const hand = await withRun(req, res);
+    if (!hand) return undefined;
+    return fn(req, res, hand.cfg, hand.item, hand.run);
   });
 
-  app.post('/case/:caseId/examine', withRun, (req, res, next) => {
-    try {
-      const { cfg, item, run } = req.hand;
-      const result = engine.examine(run.state, String(req.body.object || ''), cfg.stages, cfg.rules);
-      if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#room');
-      game.save(db, run, result.state);
-      return res.redirect('/case/' + item.id + '?msg=' + (result.clue ? 'clue' : 'seen') + '#room');
-    } catch (err) {
-      return next(err);
-    }
-  });
+  app.post('/case/:caseId/move', runStep((req, res, cfg, item, run) => {
+    const result = engine.move(run.state, String(req.body.room || ''), cfg.stages, cfg.rules);
+    if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason);
+    return game.save(db, run, result.state).then(() => res.redirect('/case/' + item.id + '#room'));
+  }));
 
-  app.post('/case/:caseId/talk', withRun, (req, res, next) => {
-    try {
-      const { cfg, item, run } = req.hand;
-      const result = engine.talk(run.state, String(req.body.person || ''), String(req.body.choice || ''), cfg.stages, cfg.rules);
-      if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#people');
-      game.save(db, run, result.state);
-      return res.redirect('/case/' + item.id + '?msg=' + (result.clue ? 'clue' : 'seen') + '#people');
-    } catch (err) {
-      return next(err);
-    }
-  });
+  app.post('/case/:caseId/examine', runStep((req, res, cfg, item, run) => {
+    const result = engine.examine(run.state, String(req.body.object || ''), cfg.stages, cfg.rules);
+    if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#room');
+    return game.save(db, run, result.state)
+      .then(() => res.redirect('/case/' + item.id + '?msg=' + (result.clue ? 'clue' : 'seen') + '#room'));
+  }));
 
-  app.post('/case/:caseId/tool', withRun, (req, res, next) => {
-    try {
-      const { cfg, item, run } = req.hand;
-      const result = engine.useTool(run.state, String(req.body.tool || ''), String(req.body.object || ''), cfg.stages, cfg.rules);
-      if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#room');
-      game.save(db, run, result.state);
-      return res.redirect('/case/' + item.id + '?msg=' + (result.clue ? 'tool' : 'seen') + '#room');
-    } catch (err) {
-      return next(err);
-    }
-  });
+  app.post('/case/:caseId/talk', runStep((req, res, cfg, item, run) => {
+    const result = engine.talk(run.state, String(req.body.person || ''), String(req.body.choice || ''), cfg.stages, cfg.rules);
+    if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#people');
+    return game.save(db, run, result.state)
+      .then(() => res.redirect('/case/' + item.id + '?msg=' + (result.clue ? 'clue' : 'seen') + '#people'));
+  }));
 
-  app.post('/case/:caseId/accuse', withRun, (req, res, next) => {
-    try {
-      const { cfg, item, run } = req.hand;
-      const result = engine.accuse(run.state, String(req.body.suspect || ''), cfg.stages, cfg.rules);
-      if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#accuse');
-      game.save(db, run, result.state, 'finished');
-      return res.redirect('/case/' + item.id + '?msg=' + (result.state.result === 'right' ? 'solved' : 'wrong') + '#ending');
-    } catch (err) {
-      return next(err);
-    }
-  });
+  app.post('/case/:caseId/tool', runStep((req, res, cfg, item, run) => {
+    const result = engine.useTool(run.state, String(req.body.tool || ''), String(req.body.object || ''), cfg.stages, cfg.rules);
+    if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#room');
+    return game.save(db, run, result.state)
+      .then(() => res.redirect('/case/' + item.id + '?msg=' + (result.clue ? 'tool' : 'seen') + '#room'));
+  }));
 
-  app.post('/case/:caseId/restart', (req, res, next) => {
-    try {
-      const { cfg } = context(req);
-      const item = engine.caseById(String(req.params.caseId || ''), cfg.stages);
-      game.restart(db, req.playerId, item.id, cfg.stages, cfg.rules);
-      return res.redirect('/case/' + item.id);
-    } catch (err) {
-      return next(err);
-    }
-  });
+  app.post('/case/:caseId/accuse', runStep((req, res, cfg, item, run) => {
+    const result = engine.accuse(run.state, String(req.body.suspect || ''), cfg.stages, cfg.rules);
+    if (!result.ok) return res.redirect('/case/' + item.id + '?msg=' + result.reason + '#accuse');
+    return game.save(db, run, result.state, 'finished')
+      .then(() => res.redirect('/case/' + item.id + '?msg=' + (result.state.result === 'right' ? 'solved' : 'wrong') + '#ending'));
+  }));
+
+  app.post('/case/:caseId/restart', wrap(async (req, res) => {
+    const { cfg } = await context(req);
+    const item = engine.caseById(String(req.params.caseId || ''), cfg.stages);
+    await game.restart(db, req.playerId, item.id, cfg.stages, cfg.rules);
+    return res.redirect('/case/' + item.id);
+  }));
 
   // ---- the owner screen: rules, stages, villains, clues, tools, timers, rewards ----
 
-  function ownerHash(code) {
-    return hash(String(code || ''), player.pack(db, 'owner-salt'));
+  async function ownerHash(code) {
+    return hash(String(code || ''), await player.pack(db, 'owner-salt'));
   }
 
   function editorData(cfg) {
@@ -219,37 +201,37 @@ function createApp() {
     }));
   }
 
-  app.get('/owner', (req, res) => {
-    const stored = settings.get(db, 'owner_code', null);
+  app.get('/owner', wrap(async (req, res) => {
+    const stored = await settings.get(db, 'owner_code', null);
     if (!stored) return res.render('owner-setup', { message: null });
     if (!req.owner) return res.render('owner-lock', { message: null });
-    const cfg = config.load(db);
+    const cfg = await config.load(db);
     return res.render('owner', { rules: cfg.rules, stages: editorData(cfg), custom: cfg.custom, errors: [], message: message(req) });
-  });
+  }));
 
-  app.post('/owner/setup', (req, res) => {
-    if (settings.get(db, 'owner_code', null)) return res.redirect('/owner');
+  app.post('/owner/setup', wrap(async (req, res) => {
+    if (await settings.get(db, 'owner_code', null)) return res.redirect('/owner');
     const code = String(req.body.code || '');
     if (code.length < 6) return res.render('owner-setup', { message: 'الكود لازم ٦ حروف أو أرقام على الأقل.' });
-    settings.set(db, 'owner_code', ownerHash(code));
-    player.setOwnerCookie(db, req, res);
+    await settings.set(db, 'owner_code', await ownerHash(code));
+    await player.setOwnerCookie(db, req, res);
     return res.redirect('/owner');
-  });
+  }));
 
-  app.post('/owner/login', (req, res) => {
-    const stored = settings.get(db, 'owner_code', null);
+  app.post('/owner/login', wrap(async (req, res) => {
+    const stored = await settings.get(db, 'owner_code', null);
     if (!stored) return res.redirect('/owner');
-    if (ownerHash(req.body.code) !== stored) return res.render('owner-lock', { message: 'الكود غلط.' });
-    player.setOwnerCookie(db, req, res);
+    if ((await ownerHash(req.body.code)) !== stored) return res.render('owner-lock', { message: 'الكود غلط.' });
+    await player.setOwnerCookie(db, req, res);
     return res.redirect('/owner');
-  });
+  }));
 
   app.post('/owner/logout', (req, res) => {
     player.clearOwnerCookie(res);
     return res.redirect('/owner');
   });
 
-  app.post('/owner/save', (req, res) => {
+  app.post('/owner/save', wrap(async (req, res) => {
     if (!req.owner) return res.redirect('/owner');
     const built = config.fromForm(req.body);
     const errors = built.errors.concat(config.validate(built.stages, built.rules));
@@ -262,19 +244,19 @@ function createApp() {
         message: null,
       });
     }
-    config.save(db, { rules: built.rules, stages: built.stages.map((stage, index) => config.normalizeStage(stage, index, built.rules)) });
+    await config.save(db, { rules: built.rules, stages: built.stages.map((stage, index) => config.normalizeStage(stage, index, built.rules)) });
     return res.redirect('/owner?msg=saved');
-  });
+  }));
 
-  app.post('/owner/reset', (req, res) => {
+  app.post('/owner/reset', wrap(async (req, res) => {
     if (!req.owner) return res.redirect('/owner');
-    config.reset(db);
+    await config.reset(db);
     return res.redirect('/owner?msg=reset');
-  });
+  }));
 
-  app.post('/owner/add-stage', (req, res) => {
+  app.post('/owner/add-stage', wrap(async (req, res) => {
     if (!req.owner) return res.redirect('/owner');
-    const cfg = config.load(db);
+    const cfg = await config.load(db);
     const blank = {
       id: 'stage-' + (cfg.stages.length + 1),
       title: 'قضية جديدة',
@@ -295,19 +277,19 @@ function createApp() {
       ],
     };
     const stages = cfg.stages.concat([config.normalizeStage(blank, cfg.stages.length, cfg.rules)]);
-    config.save(db, { rules: cfg.rules, stages });
+    await config.save(db, { rules: cfg.rules, stages });
     return res.redirect('/owner?msg=added');
-  });
+  }));
 
-  app.post('/owner/remove-stage/:index', (req, res) => {
+  app.post('/owner/remove-stage/:index', wrap(async (req, res) => {
     if (!req.owner) return res.redirect('/owner');
-    const cfg = config.load(db);
+    const cfg = await config.load(db);
     const index = Number.parseInt(req.params.index, 10);
     if (Number.isFinite(index) && cfg.stages.length > 1) {
-      config.save(db, { rules: cfg.rules, stages: cfg.stages.filter((stage, at) => at !== index) });
+      await config.save(db, { rules: cfg.rules, stages: cfg.stages.filter((stage, at) => at !== index) });
     }
     return res.redirect('/owner?msg=removed');
-  });
+  }));
 
   app.use((req, res) => {
     res.status(404).render('not-found');

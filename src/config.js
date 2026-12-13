@@ -72,8 +72,8 @@ function contentFile() {
   }
 }
 
-function load(db) {
-  const stored = settings.get(db, KEY, null);
+async function load(db) {
+  const stored = await settings.get(db, KEY, null);
   const file = contentFile();
   const cfg = stored && typeof stored === 'object' ? stored : (file || {});
   const rules = normalizeRules(cfg.rules);
@@ -82,12 +82,12 @@ function load(db) {
   return { rules, stages, custom: Boolean(cfg.stages && cfg.stages.length) };
 }
 
-function save(db, config) {
-  settings.set(db, KEY, { rules: config.rules, stages: config.stages });
+async function save(db, config) {
+  await settings.set(db, KEY, { rules: config.rules, stages: config.stages });
 }
 
-function reset(db) {
-  settings.set(db, KEY, null);
+async function reset(db) {
+  await settings.set(db, KEY, null);
 }
 
 /** One line per item, fields split by "|". */
