@@ -42,6 +42,7 @@ function normalizeStage(stage, index, rules) {
     explanation: String(item.explanation || ''),
     wrong: String(item.wrong || ''),
     hero: item.hero ? String(item.hero) : null,
+    poster: item.poster ? String(item.poster) : null,
     rewardPoints: toInt(item.rewardPoints, 50, 0, 100000),
     rewardGold: toInt(item.rewardGold, 0, 0, 100000),
     clueScore: toInt(item.clueScore, rules.cluePoints, 0, 1000),
