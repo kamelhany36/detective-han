@@ -106,7 +106,7 @@ function createApp() {
     const { cfg, stages } = context(req);
     res.render('home', {
       stages,
-      hero: (stages.find((stage) => stage.hero) || {}).hero || '/img/hero.png',
+      hero: (cfg.stages[0] && (cfg.stages[0].poster || cfg.stages[0].hero)) || '/img/hero.png',
       custom: cfg.custom,
       message: message(req),
     });

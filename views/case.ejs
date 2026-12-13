@@ -13,6 +13,15 @@
 
   <% if (message) { %><p class="banner <%= message.bad ? 'banner--bad' : '' %>"><%= message.text %></p><% } %>
 
+  <div class="castStrip">
+    <% item.cast.forEach(function (c) { %>
+      <figure class="castCard">
+        <% if (c.photo) { %><img class="castPhoto" src="<%= c.photo %>" alt="<%= c.name %>" loading="lazy"><% } %>
+        <figcaption><strong><%= c.name %></strong><span class="tiny muted"><%= c.note %></span></figcaption>
+      </figure>
+    <% }); %>
+  </div>
+
   <section class="scene" id="room">
     <div class="scene__art" style="--art: url('<%= art %>')"></div>
     <div class="scene__body">

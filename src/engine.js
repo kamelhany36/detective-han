@@ -11,6 +11,8 @@
 const CASE1 = {
   stage: 1,
   id: 'last-night',
+  poster: '/img/detective-rami.png',
+  hero: '/img/case-one.png',
   villain: 'فؤاد — ابن أخوه',
   rewardPoints: 50,
   rewardGold: 0,
@@ -349,8 +351,8 @@ const DEFAULT_RULES = {
 };
 
 const DEFAULT_CAST = [
-  { id: 'a', name: 'المحقق رامي', note: 'بيدقّ في التفاصيل' },
-  { id: 'b', name: 'المحققة ليلى', note: 'بتقرا الناس قبل الورق' },
+  { id: 'a', name: 'المحقق رامي', note: 'بيدقّ في التفاصيل', photo: '/img/detective-rami.png' },
+  { id: 'b', name: 'المحققة ليلى', note: 'بتقرا الناس قبل الورق', photo: '/img/detective-layla.png' },
 ];
 
 function clone(value) {

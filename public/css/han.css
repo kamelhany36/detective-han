@@ -311,6 +311,32 @@ a { color: var(--gold-2); }
 
 .foot { padding: 18px 14px 28px; text-align: center; color: var(--muted); }
 
+/* ---- the two detectives ---- */
+
+.castStrip { display: flex; gap: 8px; margin: 4px 0 10px; }
+
+.castCard {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--card);
+}
+
+.castPhoto {
+  display: block;
+  width: 100%;
+  height: 132px;
+  object-fit: cover;
+  object-position: center 18%;
+}
+
+.castCard figcaption { display: flex; flex-direction: column; gap: 1px; padding: 7px 9px 9px; }
+.castCard strong { font-size: .84rem; color: var(--gold-2); }
+.castCard .tiny { font-size: .68rem; }
+
 /* ---- owner editor ---- */
 
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
