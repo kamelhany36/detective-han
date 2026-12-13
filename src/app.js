@@ -75,7 +75,12 @@ function createApp() {
     if (!stage.unlocked) return res.redirect('/?msg=locked');
     const item = engine.caseById(caseId, cfg.stages);
     let run = game.activeRun(db, req.playerId, caseId);
-    if (!run) run = game.startRun(db, req.playerId, caseId, cfg.stages, cfg.rules);
+    if (!run) {
+      // A finished case keeps its ending on screen; only an unfinished one starts over.
+      const last = game.lastRun(db, req.playerId, caseId);
+      if (last && last.state && last.state.result) run = last;
+      else run = game.startRun(db, req.playerId, caseId, cfg.stages, cfg.rules);
+    }
     const state = run.state;
     const room = engine.roomOf(state, cfg.stages);
     const numbers = engine.ruleSet(item, cfg.rules);

@@ -11,6 +11,13 @@ function activeRun(db, playerId, caseId) {
   return { ...row, state: JSON.parse(row.state) };
 }
 
+/** The last run on a case, finished or not: the ending screen reads from it. */
+function lastRun(db, playerId, caseId) {
+  const row = db.prepare('SELECT * FROM runs WHERE player_id = ? AND case_id = ? ORDER BY id DESC LIMIT 1').get(playerId, caseId);
+  if (!row) return null;
+  return { ...row, state: JSON.parse(row.state) };
+}
+
 function solvedIds(db, playerId) {
   const rows = db.prepare('SELECT case_id, state FROM runs WHERE player_id = ? AND status = ?').all(playerId, 'finished');
   const out = [];
@@ -45,4 +52,4 @@ function restart(db, playerId, caseId, stages, rules) {
   return startRun(db, playerId, caseId, stages, rules);
 }
 
-module.exports = { activeRun, solvedIds, startRun, save, restart };
+module.exports = { activeRun, lastRun, solvedIds, startRun, save, restart };
