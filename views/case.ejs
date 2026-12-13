@@ -1,0 +1,142 @@
+<%- include('partials/head') %>
+<%
+  const seen = function (id) { return state.examined.indexOf(id) >= 0; };
+  const asked = function (id) { return state.talked.indexOf(id) >= 0; };
+  const art = room.image || item.hero || '/img/hero.png';
+%>
+<main class="shell">
+  <header class="top">
+    <a class="back" href="/">‹ القضايا</a>
+    <span class="chip">مرحلة <%= stage.stage %></span>
+    <span class="chip chip--gold">النقاط <%= state.score %></span>
+  </header>
+
+  <% if (message) { %><p class="banner <%= message.bad ? 'banner--bad' : '' %>"><%= message.text %></p><% } %>
+
+  <section class="scene" id="room">
+    <div class="scene__art" style="--art: url('<%= art %>')"></div>
+    <div class="scene__body">
+      <h1 class="scene__name"><%= room.name %></h1>
+      <p class="scene__line"><%= room.line %></p>
+      <div class="meters">
+        <span class="meter"><%= actions.left === null ? 'حركات مفتوحة' : ('فاضل ' + actions.left + ' حركة') %></span>
+        <% if (timerMinutes) { %><span class="meter"><%= timerMinutes %> دقيقة</span><% } %>
+        <span class="meter"><%= clues.length %>/<%= totalClues %> دليل</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2 class="card__title">اللي في الأوضة</h2>
+    <ul class="things">
+      <% room.objects.forEach(function (o) { %>
+        <li class="thing">
+          <form method="post" action="/case/<%= item.id %>/examine">
+            <input type="hidden" name="object" value="<%= o.id %>">
+            <button class="thing__btn <%= seen(o.id) ? 'is-done' : '' %>" type="submit">
+              <span><%= o.name %></span>
+              <span class="tiny"><%= seen(o.id) ? 'اتفحّص ✓' : 'اتفحّص' %></span>
+            </button>
+          </form>
+          <% if (!seen(o.id) && tools.length) { %>
+            <div class="thing__tools">
+              <% tools.forEach(function (tool) { if (tool.left > 0) { %>
+                <form method="post" action="/case/<%= item.id %>/tool">
+                  <input type="hidden" name="object" value="<%= o.id %>">
+                  <input type="hidden" name="tool" value="<%= tool.id %>">
+                  <button class="tool" type="submit" aria-label="<%= tool.name %> على <%= o.name %>">🔎 <%= tool.name %> · <%= tool.left %></button>
+                </form>
+              <% } }); %>
+            </div>
+          <% } %>
+          <% if (seen(o.id) && !o.clue) { %><p class="small muted thing__text"><%= o.text %></p><% } %>
+        </li>
+      <% }); %>
+    </ul>
+
+    <div class="exits">
+      <% room.exits.forEach(function (id) { %>
+        <% const target = rooms.find(function (r) { return r.id === id; }); %>
+        <form method="post" action="/case/<%= item.id %>/move">
+          <input type="hidden" name="room" value="<%= id %>">
+          <button class="btn btn--ghost" type="submit">→ <%= target ? target.name : id %></button>
+        </form>
+      <% }); %>
+    </div>
+  </section>
+
+  <% if (room.people && room.people.length) { %>
+    <section class="card" id="people">
+      <h2 class="card__title">الناس</h2>
+      <% room.people.forEach(function (p) { %>
+        <div class="person">
+          <h3><%= p.name %></h3>
+          <p class="tiny muted"><%= p.role %></p>
+          <p class="line"><%= p.intro %></p>
+          <ul class="dialogue">
+            <% (p.choices || []).forEach(function (c) { %>
+              <li>
+                <% if (asked(c.id)) { %>
+                  <p class="ask">«<%= c.ask %>»</p>
+                  <p class="reply"><%= c.reply %></p>
+                  <% if (c.clue) { %><p class="tiny gold">دليل جديد: <%= c.clue.title %></p><% } %>
+                <% } else { %>
+                  <form method="post" action="/case/<%= item.id %>/talk">
+                    <input type="hidden" name="person" value="<%= p.id %>">
+                    <input type="hidden" name="choice" value="<%= c.id %>">
+                    <button class="btn btn--ghost btn--ask" type="submit">«<%= c.ask %>»</button>
+                  </form>
+                <% } %>
+              </li>
+            <% }); %>
+          </ul>
+        </div>
+      <% }); %>
+    </section>
+  <% } %>
+
+  <section class="card" id="file">
+    <h2 class="card__title">ملف القضية <span class="tiny muted"><%= clues.length %></span></h2>
+    <% if (!clues.length) { %>
+      <p class="small muted">لسه مفيش أدلة. ابدأ من أي حاجة في الأوضة.</p>
+    <% } else { %>
+      <ul class="clues">
+        <% clues.forEach(function (c, i) { %>
+          <li class="clue" style="--i: <%= i %>"><strong><%= c.title %></strong><p class="small"><%= c.text %></p></li>
+        <% }); %>
+      </ul>
+    <% } %>
+    <% if (item.hint) { %>
+      <details class="hint"><summary>محتاج إرشاد؟</summary><p class="small"><%= item.hint %></p></details>
+    <% } %>
+  </section>
+
+  <% if (!state.result) { %>
+    <section class="card" id="accuse">
+      <h2 class="card__title">الاتهام</h2>
+      <% if (!ready) { %>
+        <p class="small muted">الاتهام بيفتح بعد <%= need %> أدلة.</p>
+      <% } else { %>
+        <p class="small">اختار مين المجرم. القرار نهائي.</p>
+        <form method="post" action="/case/<%= item.id %>/accuse">
+          <% item.suspects.forEach(function (s) { %>
+            <label class="choice"><input type="radio" name="suspect" value="<%= s.id %>" required><span><%= s.name %></span></label>
+          <% }); %>
+          <button class="btn" type="submit">أكّد الاتهام</button>
+        </form>
+      <% } %>
+    </section>
+  <% } %>
+
+  <% if (state.result) { %>
+    <section class="card ending <%= state.result === 'right' ? 'is-right' : 'is-wrong' %>" id="ending">
+      <h2><%= state.result === 'right' ? 'القضية اتحلت' : 'الاتهام غلط' %></h2>
+      <p class="small"><%= state.result === 'right' ? item.explanation : (item.wrong || item.explanation) %></p>
+      <p class="pill pill--gold">النقاط <%= state.score %></p>
+      <form method="post" action="/case/<%= item.id %>/restart">
+        <button class="btn btn--ghost" type="submit">ابدأ القضية من جديد</button>
+      </form>
+    </section>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

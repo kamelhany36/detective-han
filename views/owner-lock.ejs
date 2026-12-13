@@ -1,0 +1,12 @@
+<%- include('partials/head') %>
+<main class="shell narrow">
+  <h1>لوحة المالك</h1>
+  <% if (message) { %><p class="banner banner--bad"><%= message %></p><% } %>
+  <form method="post" action="/owner/login" class="card">
+    <label class="small">كود المالك
+      <input class="input" type="password" name="code" autocomplete="current-password" required>
+    </label>
+    <button class="btn" type="submit">دخول</button>
+  </form>
+</main>
+<%- include('partials/foot') %>

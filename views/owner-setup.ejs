@@ -1,0 +1,13 @@
+<%- include('partials/head') %>
+<main class="shell narrow">
+  <h1>لوحة المالك</h1>
+  <p class="small muted">أول مرة: اختار كود للمالك. الكود ده بيفتح صفحة تعديل القواعد والمراحل والأدلة.</p>
+  <% if (message) { %><p class="banner banner--bad"><%= message %></p><% } %>
+  <form method="post" action="/owner/setup" class="card">
+    <label class="small">كود المالك (٦ حروف أو أرقام على الأقل)
+      <input class="input" type="password" name="code" minlength="6" autocomplete="new-password" required>
+    </label>
+    <button class="btn" type="submit">احفظ الكود</button>
+  </form>
+</main>
+<%- include('partials/foot') %>

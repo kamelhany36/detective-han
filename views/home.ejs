@@ -1,0 +1,40 @@
+<%- include('partials/head') %>
+<main class="shell">
+  <header class="hero">
+    <div class="hero__art" style="--art: url('<%= hero %>')"></div>
+    <div class="hero__veil"></div>
+    <div class="hero__body">
+      <p class="kicker">ملفات القضايا</p>
+      <h1 class="hero__title"><%= title %></h1>
+      <p class="hero__en" dir="ltr"><%= english %></p>
+      <p class="hero__sub">قضايا ورا بعض، وكل واحدة مجرم أقوى من اللي قبلها. حِل القضية عشان المرحلة اللي بعدها تتفتح.</p>
+    </div>
+  </header>
+
+  <% if (message) { %><p class="banner <%= message.bad ? 'banner--bad' : '' %>"><%= message.text %></p><% } %>
+
+  <ul class="stages">
+    <% stages.forEach(function (stage) { %>
+      <li class="stageCard <%= stage.unlocked ? '' : 'is-locked' %> <%= stage.solved ? 'is-solved' : '' %>">
+        <div class="stageCard__top">
+          <span class="stageNo">مرحلة <%= stage.stage %></span>
+          <% if (stage.solved) { %><span class="pill pill--gold">اتحلت</span><% } %>
+          <% if (!stage.unlocked) { %><span class="pill">🔒 مقفولة</span><% } %>
+        </div>
+        <h2><%= stage.title %></h2>
+        <p class="small muted"><%= stage.subtitle %></p>
+        <% if (stage.villain) { %><p class="tiny muted">المجرم: <%= stage.villain %></p><% } %>
+        <p class="tiny muted"><%= stage.rooms %> أوض · <%= stage.suspects %> مشتبه فيهم · <%= stage.clues %> دليل للاتهام</p>
+        <p class="tiny">المكافأة: <%= stage.rewardPoints %> نقطة<%= stage.rewardGold ? (' + ' + stage.rewardGold + ' جولد') : '' %></p>
+        <% if (stage.unlocked) { %>
+          <a class="btn" href="/case/<%= stage.id %>"><%= stage.solved ? 'العبها تاني' : 'افتح القضية' %></a>
+        <% } else { %>
+          <p class="tiny muted">تتفتح بعد حل: <%= stage.previous %></p>
+        <% } %>
+      </li>
+    <% }); %>
+  </ul>
+
+  <p class="tiny muted center">تقدّمك محفوظ على الجهاز ده، وتقدر ترجع تكمل من نفس المكان.</p>
+</main>
+<%- include('partials/foot') %>

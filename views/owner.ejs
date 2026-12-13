@@ -1,0 +1,127 @@
+<%- include('partials/head') %>
+<main class="shell">
+  <header class="top">
+    <a class="back" href="/">‹ اللعبة</a>
+    <span class="chip">لوحة المالك</span>
+    <form method="post" action="/owner/logout"><button class="chip" type="submit">خروج</button></form>
+  </header>
+
+  <% if (message) { %><p class="banner"><%= message.text %></p><% } %>
+  <% if (errors && errors.length) { %>
+    <div class="banner banner--bad">
+      <strong>متحفظش. فيه <%= errors.length %> مشكلة:</strong>
+      <ul class="errList"><% errors.forEach(function (e) { %><li><%= e %></li><% }); %></ul>
+    </div>
+  <% } %>
+
+  <form method="post" action="/owner/save" id="editor">
+    <input type="hidden" name="stage_count" value="<%= stages.length %>">
+
+    <section class="card">
+      <h2 class="card__title">القواعد</h2>
+      <div class="grid2">
+        <label class="small">قيمة الدليل (نقاط)
+          <input class="input" type="number" name="r_cluePoints" min="0" max="1000" value="<%= rules.cluePoints %>">
+        </label>
+        <label class="small">حركات لكل قضية (0 = مفتوح)
+          <input class="input" type="number" name="r_actionsPerScene" min="0" max="500" value="<%= rules.actionsPerScene %>">
+        </label>
+        <label class="small">أدلة الاتهام
+          <input class="input" type="number" name="r_accuseMinClues" min="1" max="100" value="<%= rules.accuseMinClues %>">
+        </label>
+        <label class="small">فتح المراحل
+          <select class="input" name="r_unlockRule">
+            <option value="previous" <%= rules.unlockRule === 'previous' ? 'selected' : '' %>>مرحلة بعد مرحلة</option>
+            <option value="open" <%= rules.unlockRule === 'open' ? 'selected' : '' %>>كل المراحل مفتوحة</option>
+          </select>
+        </label>
+        <label class="small">وقت القضية بالدقايق (0 = مفيش)
+          <input class="input" type="number" name="r_timerMinutes" min="0" max="1440" value="<%= rules.timerMinutes %>">
+        </label>
+        <label class="small">استخدام الأداة في القضية
+          <input class="input" type="number" name="r_toolUses" min="0" max="20" value="<%= rules.toolUses %>">
+        </label>
+      </div>
+    </section>
+
+    <% stages.forEach(function (stage, i) { %>
+      <section class="card stageEdit">
+        <div class="stageEdit__top">
+          <h2 class="card__title">مرحلة <%= (i + 1) %></h2>
+          <span class="tiny muted">id: <%= stage.id %></span>
+        </div>
+        <input type="hidden" name="s<%= i %>_id" value="<%= stage.id %>">
+
+        <label class="small">العنوان
+          <input class="input" name="s<%= i %>_title" value="<%= stage.title %>">
+        </label>
+        <label class="small">سطر تحت العنوان
+          <input class="input" name="s<%= i %>_subtitle" value="<%= stage.subtitle %>">
+        </label>
+        <div class="grid2">
+          <label class="small">المجرم (وصف)
+            <input class="input" name="s<%= i %>_villain" value="<%= stage.villain %>">
+          </label>
+          <label class="small">الضحية
+            <input class="input" name="s<%= i %>_victim" value="<%= stage.victim %>">
+          </label>
+          <label class="small">مكافأة النقاط
+            <input class="input" type="number" name="s<%= i %>_rewardPoints" min="0" value="<%= stage.rewardPoints %>">
+          </label>
+          <label class="small">مكافأة الجولد
+            <input class="input" type="number" name="s<%= i %>_rewardGold" min="0" value="<%= stage.rewardGold %>">
+          </label>
+          <label class="small">أدلة الاتهام
+            <input class="input" type="number" name="s<%= i %>_needToAccuse" min="1" value="<%= stage.needToAccuse %>">
+          </label>
+          <label class="small">حركات القضية (0 = مفتوح)
+            <input class="input" type="number" name="s<%= i %>_actionBudget" min="0" value="<%= stage.actionBudget %>">
+          </label>
+          <label class="small">وقت القضية (دقايق)
+            <input class="input" type="number" name="s<%= i %>_timerMinutes" min="0" value="<%= stage.timerMinutes %>">
+          </label>
+          <label class="small">صورة المشهد (مسار)
+            <input class="input" name="s<%= i %>_hero" value="<%= stage.hero || '' %>" placeholder="/img/hero.png">
+          </label>
+        </div>
+        <label class="small">الافتتاحية
+          <textarea class="input" name="s<%= i %>_opening" rows="4"><%= stage.opening %></textarea>
+        </label>
+        <label class="small">نهاية صح (شرح الحل)
+          <textarea class="input" name="s<%= i %>_explanation" rows="4"><%= stage.explanation %></textarea>
+        </label>
+        <label class="small">نهاية غلط
+          <textarea class="input" name="s<%= i %>_wrong" rows="3"><%= stage.wrong %></textarea>
+        </label>
+        <label class="small">المشتبه فيهم (سطر لكل واحد: id | الاسم)
+          <textarea class="input" name="s<%= i %>_suspects" rows="5" dir="ltr"><%= stage.suspectsText %></textarea>
+        </label>
+        <label class="small">الأدوات (سطر لكل أداة: الاسم | ملاحظة | استخدامات)
+          <textarea class="input" name="s<%= i %>_tools" rows="3"><%= stage.toolsText %></textarea>
+        </label>
+        <label class="small">الأوض والحاجات والأدلة والكلام (JSON)
+          <textarea class="input code" name="s<%= i %>_rooms" rows="18" dir="ltr"><%= stage.roomsJson %></textarea>
+        </label>
+        <p class="tiny muted">كل أوضة: id، name، line، exits، objects (id, name، text أو clue {id,title,text})، people (id, name، choices {id, ask, reply، clue}).</p>
+      </section>
+    <% }); %>
+
+    <div class="saveRow">
+      <button class="btn" type="submit">احفظ</button>
+    </div>
+  </form>
+
+  <section class="card">
+    <h2 class="card__title">مراحل</h2>
+    <div class="row">
+      <form method="post" action="/owner/add-stage"><button class="btn btn--ghost" type="submit">+ أضف مرحلة</button></form>
+      <% if (stages.length > 1) { %>
+        <% stages.forEach(function (stage, i) { %>
+          <form method="post" action="/owner/remove-stage/<%= i %>"><button class="btn btn--ghost btn--danger" type="submit">شيل مرحلة <%= (i + 1) %></button></form>
+        <% }); %>
+      <% } %>
+    </div>
+    <form method="post" action="/owner/reset"><button class="btn btn--ghost btn--danger" type="submit">رجّع القضايا الأصلية</button></form>
+  </section>
+</main>
+<%- include('partials/foot') %>
